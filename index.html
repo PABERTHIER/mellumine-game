@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>🌌 Mellumine Shop 🌠</title>
+
+  <!-- Open Graph -->
+  <meta property="og:title" content="🌌 Mellumine Shop 🌠">
+  <meta property="og:description" content="Une boutique magique à explorer !">
+  <meta property="og:image" content="https://mellumine-game.vercel.app/images/sprites/og-image.png">
+  <meta property="og:url" content="https://mellumine-game.vercel.app">
+  <meta property="og:type" content="website">
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://mellumine-game.vercel.app/images/sprites/og-image.png">
+
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div id="game-wrap">
+  <canvas id="gameCanvas"></canvas>
+  <div id="cart-badge">🛒 <span id="cart-count">0</span></div>
+  <div id="gem-badge">💎 <span id="gem-count">0</span></div>
+  <button id="audio-toggle" title="Muet / Son">🔊</button>
+  <button id="screenshot-btn" title="Capture partageable">📸</button>
+  <button id="customize-btn" title="Personnaliser">🎨</button>
+  <button id="leaderboard-btn" title="Classement">🏆</button>
+  <button id="mp-btn" title="Mode en ligne">🌐<span id="mp-count">0</span></button>
+  <button id="charselect-btn" title="Changer de personnage">🦊</button>
+  <div id="screenshot-toast"></div>
+  <div id="loading">
+    <canvas id="loadingCanvas"></canvas>
+  </div>
+</div>
+<div id="hint">↑↓←→ ou ZQSD pour bouger &nbsp;·&nbsp; Espace pour sauter &nbsp;·&nbsp; E pour interagir / changer de zone &nbsp;·&nbsp; I pour l'inventaire</div>
+
+<div id="mp-overlay">
+  <div id="mp-modal">
+    <button id="mp-close">✕</button>
+    <h2>🌐 Mode en ligne</h2>
+    <p class="mp-subtitle">Joue avec tes amis en direct. Partage un lien, et vos chibis apparaissent dans la même boutique.</p>
+    <div id="mp-status" class="mp-status">Mode solo</div>
+
+    <div class="mp-section">
+      <h3>Créer un salon</h3>
+      <p class="mp-desc">Génère un lien à envoyer à tes amis.</p>
+      <button id="mp-create" class="mp-btn">Créer un salon</button>
+      <div id="mp-share" class="mp-share" style="display:none;">
+        <input id="mp-share-url" type="text" readonly>
+        <button id="mp-copy" class="mp-btn small">📋 Copier</button>
+      </div>
+    </div>
+
+    <div class="mp-section">
+      <h3>Rejoindre un salon</h3>
+      <p class="mp-desc">Colle un lien reçu d'un ami.</p>
+      <div class="mp-share">
+        <input id="mp-join-url" type="text" placeholder="Colle l'URL ou l'ID du salon...">
+        <button id="mp-join" class="mp-btn small">Rejoindre</button>
+      </div>
+    </div>
+
+    <div class="mp-section">
+      <button id="mp-leave" class="mp-btn ghost" style="display:none;">Quitter le salon</button>
+    </div>
+  </div>
+</div>
+
+<div id="lb-overlay">
+  <div id="lb-modal">
+    <button id="lb-close">✕</button>
+    <h2>🏆 Top Acheteurs</h2>
+    <p class="lb-subtitle">Classement local des voyageurs de ce navigateur.</p>
+    <div id="lb-list" class="lb-list"></div>
+  </div>
+</div>
+
+<div id="custom-overlay">
+  <div id="custom-modal">
+    <button id="custom-close">✕</button>
+    <h2 id="custom-title">Ton chibi</h2>
+    <label for="custom-name" class="custom-label">Nom du chibi</label>
+    <input id="custom-name" type="text" maxlength="20" autocomplete="off">
+    <div class="custom-label">Aura de couleur</div>
+    <div id="custom-color-palette" class="custom-palette"></div>
+    <div class="custom-label">Couleur de fourrure</div>
+    <div id="custom-fur-palette" class="custom-palette"></div>
+    <div class="custom-actions">
+      <button id="custom-skip" class="custom-btn ghost">Plus tard</button>
+      <button id="custom-save" class="custom-btn">Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<div id="inv-overlay">
+  <div id="inv-modal">
+    <button id="inv-close">✕</button>
+    <h2>Sac de voyage</h2>
+    <div class="inv-tabs">
+      <button class="inv-tab active" data-target="inv-plushies-panel">Peluches</button>
+      <button class="inv-tab" data-target="inv-accessories-panel">Accessoires</button>
+    </div>
+    <div id="inv-plushies-panel" class="inv-panel active">
+      <div id="inv-plushies" class="inv-grid"></div>
+    </div>
+    <div id="inv-accessories-panel" class="inv-panel">
+      <div id="inv-accessories" class="inv-grid"></div>
+    </div>
+  </div>
+</div>
+
+<div id="overlay">
+  <div id="modal">
+    <button id="modal-close">✕</button>
+    <div id="modal-img-wrap">
+      <img id="modal-img" width="180" height="180" alt="">
+    </div>
+    <div class="badge" id="modal-badge"></div>
+    <div id="modal-title"></div>
+    <div id="modal-desc"></div>
+    <div id="modal-specs"></div>
+    <div class="price-row">
+      <div id="modal-price"></div>
+      <div class="qty">
+        <button class="qty-btn">−</button>
+        <span id="qty-val">1</span>
+        <button class="qty-btn">+</button>
+      </div>
+    </div>
+    <button id="btn-cart">🛒 Ajouter au panier</button>
+  </div>
+</div>
+
+<script src="js/config.js"></script>
+<script src="js/charselect.js"></script>
+<script src="js/daynight.js"></script>
+<script src="js/parallax.js"></script>
+<script src="js/world.js"></script>
+<script src="js/scenes.js"></script>
+<script src="js/player.js"></script>
+<script src="js/plushies.js"></script>
+<script src="js/npc.js"></script>
+<script src="js/gems.js"></script>
+<script src="js/modal.js"></script>
+<script src="js/customize.js"></script>
+<script src="js/leaderboard.js"></script>
+<script src="js/multiplayer.js"></script>
+<script src="js/mp-ui.js"></script>
+<script src="js/inventory.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/screenshot.js"></script>
+<script src="js/loading.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

@@ -36,7 +36,8 @@
 
   function spawnGem() {
     const tier = pickTier();
-    Game.gems.push({
+    const gem = {
+      id: Math.random().toString(36).slice(2, 11),
       x: 60 + Math.random() * (Game.W - 120),
       y: Game.FLOOR_Y + 20 + Math.random() * (Game.H - Game.FLOOR_Y - 40),
       tier,
@@ -44,7 +45,17 @@
       bob: Math.random() * Math.PI * 2,
       life: 0,
       fading: 0
-    });
+    };
+    Game.gems.push(gem);
+    if (Game.mpBroadcast) {
+      Game.mpBroadcast({
+        kind: 'gem_spawn',
+        gemId: gem.id,
+        x: gem.x, y: gem.y,
+        tierKind: tier.kind,
+        rot: gem.rot, bob: gem.bob
+      });
+    }
   }
 
   function drawStar(g) {
@@ -127,6 +138,7 @@
       if (dist < COLLECT_RADIUS) {
         Game.gemCount += g.tier.value;
         g.fading = 1;
+        if (Game.mpBroadcast) Game.mpBroadcast({ kind: 'gem_collected', gemId: g.id });
         Game.updateGemHUD();
         if (Game.playSound) Game.playSound('chime');
         Game.spawnParticles(g.x, g.y, g.tier.color);

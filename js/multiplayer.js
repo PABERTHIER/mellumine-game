@@ -232,10 +232,13 @@
     });
   }
 
+  Game.mpBroadcast = function(obj) { broadcast(obj); };
+
   // ── Game state sync ──
   function sendState() {
     const p = Game.player;
     const color = Game.getChibiColor ? Game.getChibiColor() : null;
+    const fur = Game.getFurColor ? Game.getFurColor() : null;
     broadcast({
       kind: 'state',
       id: state.myId,
@@ -244,9 +247,13 @@
       left: p.left,
       playerState: p.state,
       frame: p.frame,
+      jumping: !!p.jumping,
+      jumpVel: p.jumpVel || 0,
+      jumpY: p.jumpY || 0,
       scene: Game.getCurrentScene ? Game.getCurrentScene() : 'shop',
       name: Game.getChibiName ? Game.getChibiName() : 'Voyageur',
       colorHue: color ? color.hue : 145,
+      furHue: fur ? fur.hue : 260,
       accessory: Game.getEquippedAccessory ? Game.getEquippedAccessory() : null,
       charId: Game.getSelectedCharacter ? Game.getSelectedCharacter().id : 'mellumine',
       ariaVisible: !!(Game.aria && Game.aria.visible),
@@ -283,9 +290,13 @@
         existing.left = !!msg.left;
         existing.playerState = safeStr(msg.playerState, 10) || 'idle';
         existing.frame = clampNum(msg.frame, 0, 100000);
+        existing.jumping = !!msg.jumping;
+        existing.jumpVel = clampNum(msg.jumpVel, -30, 30);
+        existing.jumpY = clampNum(msg.jumpY, -200, 0);
         existing.scene = safeStr(msg.scene, 20) || 'shop';
         existing.name = safeStr(msg.name, 20) || 'Voyageur';
         existing.colorHue = clampNum(msg.colorHue, 0, 360);
+        existing.furHue = clampNum(msg.furHue, 0, 360);
         existing.accessory = safeStr(msg.accessory, 30) || null;
         existing.charId = charId;
         existing.ariaVisible = !!msg.ariaVisible;
@@ -298,9 +309,13 @@
           left: !!msg.left,
           playerState: safeStr(msg.playerState, 10) || 'idle',
           frame: clampNum(msg.frame, 0, 100000),
+          jumping: !!msg.jumping,
+          jumpVel: clampNum(msg.jumpVel, -30, 30),
+          jumpY: clampNum(msg.jumpY, -200, 0),
           scene: safeStr(msg.scene, 20) || 'shop',
           name: safeStr(msg.name, 20) || 'Voyageur',
           colorHue: clampNum(msg.colorHue, 0, 360),
+          furHue: clampNum(msg.furHue, 0, 360),
           accessory: safeStr(msg.accessory, 30) || null,
           charId,
           ariaVisible: !!msg.ariaVisible,
@@ -316,6 +331,35 @@
             if (state.myId < pid) initiateConnection(pid);
           }
         });
+      }
+    } else if (msg.kind === 'gem_spawn') {
+      const TIER_MAP = {
+        common:    { kind: 'common',    value: 3,  weight: 70, color: '#78dcff', hue: 200, label: 'boreale'  },
+        rare:      { kind: 'rare',      value: 10, weight: 25, color: '#c090ff', hue: 280, label: 'cosmique' },
+        legendary: { kind: 'legendary', value: 25, weight: 5,  color: '#ffd760', hue: 45,  label: 'sacre'    }
+      };
+      const tierKind = safeStr(msg.tierKind, 10);
+      const tier = TIER_MAP[tierKind];
+      const gemId = safeStr(msg.gemId, 15);
+      if (tier && gemId && Game.gems && !Game.gems.find(g => g.id === gemId) && Game.gems.length < 12) {
+        Game.gems.push({
+          id: gemId,
+          x: clampNum(msg.x, 0, 2000),
+          y: clampNum(msg.y, 0, 1200),
+          tier,
+          rot: clampNum(msg.rot, 0, Math.PI * 2),
+          bob: clampNum(msg.bob, 0, Math.PI * 2),
+          life: 0, fading: 0
+        });
+      }
+    } else if (msg.kind === 'gem_collected') {
+      const gemId = safeStr(msg.gemId, 15);
+      if (gemId && Game.gems) {
+        const g = Game.gems.find(gem => gem.id === gemId && gem.fading === 0);
+        if (g) {
+          g.fading = 1;
+          if (Game.spawnParticles) Game.spawnParticles(g.x, g.y, g.tier.color);
+        }
       }
     }
   }
@@ -347,24 +391,34 @@
       r.y += (r.ty - r.y) * 0.25;
 
       const x = r.x, y = r.y;
+      const isJumping = !!r.jumping;
+      const jumpYOff = isJumping ? (r.jumpY || 0) : 0;
 
-      // Ghost aura
+      // Ghost aura (screen blend for visibility, colored by player's chosen aura hue)
       ctx.save();
-      ctx.globalAlpha = 0.55;
+      ctx.globalCompositeOperation = 'screen';
       const gr = ctx.createRadialGradient(x, y - 20, 3, x, y - 20, 42);
-      gr.addColorStop(0, `hsla(${r.colorHue || 145},80%,75%,0.4)`);
+      gr.addColorStop(0, `hsla(${r.colorHue || 145},80%,75%,0.7)`);
       gr.addColorStop(1, 'transparent');
       ctx.fillStyle = gr;
       ctx.beginPath(); ctx.arc(x, y - 20, 42, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
 
-      // Shadow
+      // Shadow (shrinks as player rises during jump)
+      const shadowScale = isJumping ? Math.max(0.3, 1 - Math.abs(jumpYOff) / 60) : 1;
       ctx.fillStyle = 'rgba(0,0,0,0.18)';
-      ctx.beginPath(); ctx.ellipse(x, y + 8, 20, 5.5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(x, y + 8, 20 * shadowScale, 5.5 * shadowScale, 0, 0, Math.PI * 2); ctx.fill();
 
-      // Sprite (semi-transparent to read as "ghost")
-      const isWalking = r.playerState === 'walk';
-      const key = isWalking ? pickWalkSpriteKey(r) : pickIdleSpriteKey(r);
+      // Pick sprite key — jump takes priority over walk/idle
+      const isWalking = !isJumping && r.playerState === 'walk';
+      let key;
+      if (isJumping) {
+        if ((r.jumpVel || 0) < 0) key = 'jump_launch';
+        else if ((r.jumpVel || 0) > 0 && (r.jumpY || 0) < 2) key = 'jump_apex';
+        else key = 'jump_land';
+      } else {
+        key = isWalking ? pickWalkSpriteKey(r) : pickIdleSpriteKey(r);
+      }
 
       // Resolve sprite for this remote player's character
       const remoteCharId = r.charId || 'mellumine';
@@ -373,27 +427,27 @@
         || Game.SPR;
       const spr = charSprs[key];
 
-      // Pseudo-player object for accessory drawing (remote players don't jump)
+      // Pseudo-player object for accessory drawing
       const pseudoPlayer = {
         facing: r.facing || 'front',
-        jumping: false,
+        jumping: isJumping,
         state: r.playerState || 'idle',
         left: !!r.left,
-        jumpVel: 0
+        jumpVel: r.jumpVel || 0
       };
 
-      let headY = y - 121; // sensible default
+      let headY = y + jumpYOff - 121; // sensible default
       if (spr && spr.complete && spr.naturalWidth) {
         let scale, drawY;
         if (remoteCharId === 'mellumine') {
           // Use calibrated Mellumine constants for correct feet placement
-          scale = isWalking ? Game.WALK_SCALE : Game.IDLE_SCALE;
-          const feetPx = isWalking ? Game.FEET_PX.walk : Game.FEET_PX.idle;
-          drawY = y - feetPx * scale;
+          scale = isJumping ? Game.JUMP_SCALE : (isWalking ? Game.WALK_SCALE : Game.IDLE_SCALE);
+          const feetPx = isJumping ? Game.FEET_PX.jump : (isWalking ? Game.FEET_PX.walk : Game.FEET_PX.idle);
+          drawY = y + jumpYOff - feetPx * scale;
         } else {
           // Auto-scale other characters: sprite bottom aligns with ground
           scale = Game.BODY_H / spr.naturalHeight;
-          drawY = y - spr.naturalHeight * scale;
+          drawY = y + jumpYOff - spr.naturalHeight * scale;
         }
         const dh = spr.naturalHeight * scale;
         const dw = spr.naturalWidth * scale;
@@ -401,6 +455,14 @@
         headY = drawY + dh * 0.15;
         ctx.save();
         ctx.globalAlpha = 0.82;
+        const furHue = r.furHue || 260;
+        if (furHue !== 260) ctx.filter = `hue-rotate(${furHue - 260}deg)`;
+        // Mirror jump sprite horizontally when facing left (no left-facing jump sprite)
+        if (isJumping && r.left) {
+          ctx.translate(x, 0);
+          ctx.scale(-1, 1);
+          ctx.translate(-x, 0);
+        }
         ctx.drawImage(spr, x - dw / 2, drawY, dw, dh);
         ctx.restore();
       }
@@ -425,17 +487,17 @@
         ctx.restore();
       }
 
-      // Name tag
+      // Name tag (follows player vertically during jump)
       const label = r.name || 'Voyageur';
       ctx.save();
       ctx.font = 'bold 10.5px "Segoe UI",sans-serif';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       const w = ctx.measureText(label).width + 14;
       ctx.fillStyle = 'rgba(8,20,12,0.78)';
-      ctx.beginPath(); ctx.roundRect(x - w / 2, y - 150, w, 18, 9); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(x - w / 2, y + jumpYOff - 150, w, 18, 9); ctx.fill();
       ctx.strokeStyle = `hsla(${r.colorHue || 145},80%,65%,0.7)`;
       ctx.lineWidth = 1; ctx.stroke();
-      ctx.fillStyle = '#fff'; ctx.fillText(label, x, y - 141);
+      ctx.fillStyle = '#fff'; ctx.fillText(label, x, y + jumpYOff - 141);
       ctx.restore();
     });
   };

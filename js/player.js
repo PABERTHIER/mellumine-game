@@ -3,7 +3,7 @@
   'use strict';
 
   const SPRITE_NAMES = [
-    'idle_front', 'idle_left', 'idle_right',
+    'idle_front', 'idle_left', 'idle_right', 'idle_back',
     'walk_left_0', 'walk_left_1', 'walk_left_2', 'walk_left_3',
     'walk_right_0', 'walk_right_1', 'walk_right_2', 'walk_right_3',
     'jump_launch', 'jump_apex', 'jump_land'
@@ -67,11 +67,14 @@
       return 'jump_land';
     }
     if (state === 'walk') {
+      if (facing === 'back') return 'idle_back';
+      if (facing === 'front') return 'idle_front';
       const fi = Math.floor(frame / 6) % 4;
       return player.left ? `walk_left_${fi}` : `walk_right_${fi}`;
     }
     if (facing === 'left') return 'idle_left';
     if (facing === 'right') return 'idle_right';
+    if (facing === 'back') return 'idle_back';
     return 'idle_front';
   }
 
@@ -88,6 +91,8 @@
     }
 
     if (state === 'walk') {
+      if (facing === 'back') return { key: 'idle_back', feetPx: FEET_PX.idle, scale: IDLE_SCALE };
+      if (facing === 'front') return { key: 'idle_front', feetPx: FEET_PX.idle, scale: IDLE_SCALE };
       const f = Math.floor(frame / 6) % 4;
       const key = player.left ? `walk_left_${f}` : `walk_right_${f}`;
       return { key, feetPx: FEET_PX.walk, scale: WALK_SCALE };
@@ -97,6 +102,7 @@
     let key = 'idle_front';
     if (facing === 'left') key = 'idle_left';
     else if (facing === 'right') key = 'idle_right';
+    else if (facing === 'back') key = 'idle_back';
     return { key, feetPx: FEET_PX.idle, scale: IDLE_SCALE };
   }
 
@@ -494,12 +500,18 @@
       scale = Game.BODY_H / spr.naturalHeight;
       feetOffset = Game.BODY_H;
     } else {
-      // Mellumine: use calibrated constants
+      // Mellumine: use calibrated constants, except for vertical sprites that
+      // have different native dimensions (idle_back, idle_front) — auto-scale those.
       const picked = pickSprite();
       spr = Game.SPR[picked.key];
       if (!spr || !spr.complete || !spr.naturalWidth) return;
-      scale = picked.scale;
-      feetOffset = picked.feetPx * scale;
+      if (picked.key === 'idle_back' || picked.key === 'idle_front') {
+        scale = Game.BODY_H / spr.naturalHeight;
+        feetOffset = Game.BODY_H;
+      } else {
+        scale = picked.scale;
+        feetOffset = picked.feetPx * scale;
+      }
     }
 
     const dh = spr.naturalHeight * scale;

@@ -366,6 +366,8 @@
 
   // ── Remote rendering ──
   function pickWalkSpriteKey(r) {
+    if (r.facing === 'back') return 'idle_back';
+    if (r.facing === 'front') return 'idle_front';
     const f = Math.floor((r.frame || 0) / 6) % 4;
     return r.left ? `walk_left_${f}` : `walk_right_${f}`;
   }
@@ -373,6 +375,7 @@
   function pickIdleSpriteKey(r) {
     if (r.facing === 'left') return 'idle_left';
     if (r.facing === 'right') return 'idle_right';
+    if (r.facing === 'back') return 'idle_back';
     return 'idle_front';
   }
 
@@ -440,10 +443,16 @@
       if (spr && spr.complete && spr.naturalWidth) {
         let scale, drawY;
         if (remoteCharId === 'mellumine') {
-          // Use calibrated Mellumine constants for correct feet placement
-          scale = isJumping ? Game.JUMP_SCALE : (isWalking ? Game.WALK_SCALE : Game.IDLE_SCALE);
-          const feetPx = isJumping ? Game.FEET_PX.jump : (isWalking ? Game.FEET_PX.walk : Game.FEET_PX.idle);
-          drawY = y + jumpYOff - feetPx * scale;
+          // idle_back and idle_front have different native dimensions — auto-scale those
+          if (key === 'idle_back' || key === 'idle_front') {
+            scale = Game.BODY_H / spr.naturalHeight;
+            drawY = y + jumpYOff - Game.BODY_H;
+          } else {
+            // Use calibrated Mellumine constants for correct feet placement
+            scale = isJumping ? Game.JUMP_SCALE : (isWalking ? Game.WALK_SCALE : Game.IDLE_SCALE);
+            const feetPx = isJumping ? Game.FEET_PX.jump : (isWalking ? Game.FEET_PX.walk : Game.FEET_PX.idle);
+            drawY = y + jumpYOff - feetPx * scale;
+          }
         } else {
           // Auto-scale other characters: sprite bottom aligns with ground
           scale = Game.BODY_H / spr.naturalHeight;

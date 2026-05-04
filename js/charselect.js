@@ -143,6 +143,9 @@
     btn.textContent = "Commencer l'aventure \u2728";
     btn.addEventListener('click', function() {
       save();
+      if (Game.CHAR_SPRS && Game.CHAR_SPRS[selectedId]) {
+        Game.SPR = Game.CHAR_SPRS[selectedId];
+      }
       overlay.classList.remove('visible');
       setTimeout(function() {
         overlay.remove();
